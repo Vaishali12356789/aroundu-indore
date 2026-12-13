@@ -60,60 +60,95 @@ let chatMessagesMap = JSON.parse(localStorage.getItem(CHAT_MESSAGES_KEY) || "{}"
 let activeGroupId = null;
 let groupChatPollTimer = null;
 
-const INDORE_FALLBACK_PLACES = [
+let reelObserver = null;
+let mediaRecorderRef = null;
+let recordedChunksRef = [];
+let cameraStreamRef = null;
+let recordedVideoBlobUrl = "";
+
+const TOP_FEATURED_SHOP = {
+  id: "featured-3-art-architecture",
+  name: "3 Art Architecture",
+  category: "Construction",
+  area: "Silicon City, AB Road, Rau, Indore",
+  distance_km: 0.0,
+  source: "Top Listed • Featured",
+  tagline: "Architectural drafting, 3D exterior elevations, interior layouts & turnkey planning",
+  isTopFeatured: true
+};
+
+const AREA_PLACES_POOL = [
   {
-    id: "fb-1",
+    id: "area-1",
     name: "Chhappan Dukaan Food Hub",
     category: "Cafe",
     area: "New Palasia, Indore",
-    distance_km: 1.8,
-    source: "Indore Local",
-    tagline: "Popular evening street food & cafe spot"
+    lat: 22.7244,
+    lon: 75.8842,
+    tagline: "Evening cafes, street food & hangout spot"
   },
   {
-    id: "fb-2",
-    name: "Rajwada Central Market",
+    id: "area-2",
+    name: "Rajwada Central Bazaar",
     category: "Market",
     area: "Rajwada, Indore",
-    distance_km: 2.1,
-    source: "Indore Local",
+    lat: 22.7185,
+    lon: 75.8533,
     tagline: "Traditional local market & shopping hub"
   },
   {
-    id: "fb-3",
-    name: "Silicon City & AB Road Builders",
-    category: "Construction",
-    area: "Silicon City / AB Road, Indore",
-    distance_km: 6.4,
-    source: "Indore Local",
-    tagline: "Architecture, planning & building materials"
-  },
-  {
-    id: "fb-4",
-    name: "Vijay Nagar Sports & Turf Arena",
-    category: "Sports",
-    area: "Vijay Nagar, Indore",
-    distance_km: 5.5,
-    source: "Indore Local",
-    tagline: "Evening football, box cricket & fitness"
-  },
-  {
-    id: "fb-5",
+    id: "area-3",
     name: "Sapna Sangeeta Books & Stationery",
     category: "Stationery",
     area: "Sapna Sangeeta Road, Indore",
-    distance_km: 2.9,
-    source: "Indore Local",
-    tagline: "Notes, printing, books & office supplies"
+    lat: 22.7027,
+    lon: 75.8758,
+    tagline: "Books, drafting/study stationery & prints"
   },
   {
-    id: "fb-6",
-    name: "Treasure Island & Multiplex",
+    id: "area-4",
+    name: "Treasure Island Multiplex & Mall",
     category: "Entertainment",
     area: "MG Road / Palasia, Indore",
-    distance_km: 2.6,
-    source: "Indore Local",
-    tagline: "Movies, hangout & weekend entertainment"
+    lat: 22.7212,
+    lon: 75.8768,
+    tagline: "Movies, entertainment & weekend hangout"
+  },
+  {
+    id: "area-5",
+    name: "Vijay Nagar Turf & Sports Zone",
+    category: "Sports",
+    area: "Vijay Nagar, Indore",
+    lat: 22.7533,
+    lon: 75.8937,
+    tagline: "Football, box cricket & evening sports"
+  },
+  {
+    id: "area-6",
+    name: "AB Road & Rau Hardware / Building Hub",
+    category: "Construction",
+    area: "AB Road / Rau, Indore",
+    lat: 22.6462,
+    lon: 75.8109,
+    tagline: "Construction materials, site supplies & planning"
+  },
+  {
+    id: "area-7",
+    name: "Bhawarkuan Student Cafe & Study Spot",
+    category: "Cafe",
+    area: "Bhawarkuan, Indore",
+    lat: 22.6915,
+    lon: 75.8675,
+    tagline: "Cafes, quick bites & group meetups"
+  },
+  {
+    id: "area-8",
+    name: "Rau Circle Local Market",
+    category: "Market",
+    area: "Rau, Indore",
+    lat: 22.6435,
+    lon: 75.8068,
+    tagline: "Daily essentials & local neighborhood shops"
   }
 ];
 
@@ -231,7 +266,7 @@ function enterMainApp() {
   switchTab("explore");
   fetchLiveMapPlaces(currentRadius, currentCategory);
   if (typeof renderNotices === "function") renderNotices();
-  if (typeof renderFeedOrReels === "function") renderFeedOrReels();
+  renderFeedOrReels();
 }
 
 async function sendSignupOtp() {
@@ -412,10 +447,41 @@ function mapOsmTagsToCategory(tags = {}) {
 }
 
 function syncRadiusLabels(kmValue) {
-  ["radiusValue", "radiusLabel", "currentRadiusText"].forEach((id) => {
+  ["radiusValueDisplay", "radiusValue", "radiusLabel", "currentRadiusText"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.textContent = `${kmValue} km`;
   });
+  const headerLabel = document.getElementById("header-radius-label");
+  if (headerLabel) headerLabel.textContent = `${kmValue} km Radius`;
+}
+
+function getDynamicAreaPlaces(radiusKm, category) {
+  const r = Number(radiusKm || 10);
+  return AREA_PLACES_POOL.map((item) => {
+    const dist = calculateDistanceKm(
+      INDORE_CENTER.lat,
+      INDORE_CENTER.lon,
+      item.lat,
+      item.lon
+    );
+    return {
+      id: item.id,
+      name: item.name,
+      category: item.category,
+      area: item.area,
+      distance_km: Number(dist.toFixed(1)),
+      source: "Indore Area",
+      tagline: item.tagline
+    };
+  })
+    .filter((p) => {
+      const withinR = p.distance_km <= r;
+      const catOk =
+        category === "All" ||
+        String(p.category).toLowerCase() === String(category).toLowerCase();
+      return withinR && catOk;
+    })
+    .sort((a, b) => a.distance_km - b.distance_km);
 }
 
 async function fetchLiveMapPlaces(radiusKm = currentRadius, category = currentCategory) {
@@ -429,7 +495,7 @@ async function fetchLiveMapPlaces(radiusKm = currentRadius, category = currentCa
 
   const radiusMeters = currentRadius * 1000;
   const query = `
-    [out:json][timeout:12];
+    [out:json][timeout:10];
     (
       node["name"]["shop"](around:${radiusMeters},${INDORE_CENTER.lat},${INDORE_CENTER.lon});
       node["name"]["amenity"~"cafe|restaurant|fast_food|cinema"](around:${radiusMeters},${INDORE_CENTER.lat},${INDORE_CENTER.lon});
@@ -473,29 +539,29 @@ async function fetchLiveMapPlaces(radiusKm = currentRadius, category = currentCa
           category: mapOsmTagsToCategory(tags),
           area: String(addr),
           distance_km: Number(dist.toFixed(1)),
-          source: "OSM Free",
+          source: "OSM Live",
           tagline:
             tags.description ||
             tags.shop ||
             tags.amenity ||
             tags.craft ||
-            "OpenStreetMap place in Indore"
+            "Nearby place in Indore"
         };
       })
       .filter(Boolean)
       .sort((a, b) => a.distance_km - b.distance_km);
 
-    liveMapPlaces = parsed.length
-      ? parsed
-      : INDORE_FALLBACK_PLACES.filter((p) => p.distance_km <= currentRadius);
+    const dynamicFallback = getDynamicAreaPlaces(currentRadius, currentCategory);
+    liveMapPlaces = parsed.length ? parsed : dynamicFallback;
   } catch (err) {
     if (seq !== placeFetchSeq) return;
-    console.warn("Free OSM map fetch fallback:", err.message);
-    liveMapPlaces = INDORE_FALLBACK_PLACES.filter((p) => p.distance_km <= currentRadius);
+    console.warn("OSM live fetch fallback to radius places:", err.message);
+    liveMapPlaces = getDynamicAreaPlaces(currentRadius, currentCategory);
   } finally {
     if (seq === placeFetchSeq) {
       isLoadingMapPlaces = false;
       renderShops();
+      renderFeedOrReels();
     }
   }
 }
@@ -509,9 +575,10 @@ function setRadius(newRadiusKm, immediate = true) {
     fetchLiveMapPlaces(currentRadius, currentCategory);
   } else {
     renderShops();
+    renderFeedOrReels();
     radiusDebounceTimer = setTimeout(() => {
       fetchLiveMapPlaces(currentRadius, currentCategory);
-    }, 350);
+    }, 300);
   }
   if (typeof renderNotices === "function") renderNotices();
 }
@@ -892,6 +959,7 @@ async function saveProfileChanges(event) {
 }
 
 function handleLogout() {
+  stopCameraRecord(false);
   localStorage.removeItem(SESSION_KEY);
   userSession = null;
   currentSignupStep = 1;
@@ -918,6 +986,9 @@ function switchTab(tabName) {
       tabBtn.classList.toggle("border-pink-600", sec === tabName);
     }
   });
+  if (tabName === "reels") {
+    renderFeedOrReels();
+  }
 }
 
 function syncProfileUI() {
@@ -950,12 +1021,9 @@ function renderShops() {
   const preview = document.getElementById("exploreShopsPreview");
   const badge = document.getElementById("shopsCountBadge");
 
-  if (isLoadingMapPlaces) {
-    const loadingHtml = `<p class="text-xs text-neutral-500 bg-white p-4 rounded-2xl border border-neutral-200/80">Fetching free map places in Indore within ${escapeHtml(currentRadius)} km...</p>`;
-    if (container) container.innerHTML = loadingHtml;
-    if (preview) preview.innerHTML = loadingHtml;
-    return;
-  }
+  const showTopFeatured =
+    currentCategory === "All" ||
+    String(currentCategory).toLowerCase() === "construction";
 
   const filteredShops = liveMapPlaces.filter((shop) => {
     const withinRadius = Number(shop.distance_km ?? 2) <= Number(currentRadius || 10);
@@ -965,27 +1033,49 @@ function renderShops() {
     return withinRadius && matchesCategory;
   });
 
+  const combinedList = showTopFeatured
+    ? [TOP_FEATURED_SHOP, ...filteredShops.filter((s) => s.id !== TOP_FEATURED_SHOP.id)]
+    : filteredShops;
+
   if (badge) {
-    badge.textContent = `${filteredShops.length} within ${currentRadius} km`;
+    badge.textContent = `${combinedList.length} within ${currentRadius} km`;
   }
 
-  const cardsHtml = filteredShops.length
-    ? filteredShops
-        .map(
-          (shop) => `
-            <div class="bg-white p-4 rounded-2xl border border-neutral-200/80 flex flex-col gap-1.5 card-pop">
+  if (isLoadingMapPlaces && !combinedList.length) {
+    const loadingHtml = `<p class="text-xs text-neutral-500 bg-white p-4 rounded-2xl border border-neutral-200/80">Fetching places in Indore within ${escapeHtml(currentRadius)} km...</p>`;
+    if (container) container.innerHTML = loadingHtml;
+    if (preview) preview.innerHTML = loadingHtml;
+    return;
+  }
+
+  const cardsHtml = combinedList.length
+    ? combinedList
+        .map((shop) => {
+          const isFeatured = Boolean(shop.isTopFeatured);
+          return `
+            <div class="${
+              isFeatured
+                ? "bg-gradient-to-r from-pink-50/90 via-white to-purple-50/70 border-2 border-pink-300"
+                : "bg-white border-neutral-200/80"
+            } p-4 rounded-2xl border flex flex-col gap-1.5 card-pop">
               <div class="flex items-center justify-between text-[10px] font-bold">
-                <span class="text-pink-600 uppercase">${escapeHtml(shop.category)} • ${escapeHtml(shop.source)}</span>
-                <span class="text-neutral-500">${Number(shop.distance_km).toFixed(1)} km</span>
+                <span class="${
+                  isFeatured ? "text-pink-700 bg-pink-100 px-2 py-0.5 rounded-full" : "text-pink-600"
+                } uppercase">
+                  ${escapeHtml(isFeatured ? "★ Top Listed • " + shop.category : shop.category + " • " + shop.source)}
+                </span>
+                <span class="text-neutral-500">${
+                  isFeatured ? "Featured" : `${Number(shop.distance_km).toFixed(1)} km`
+                }</span>
               </div>
               <h4 class="text-sm font-bold text-neutral-900">${escapeHtml(shop.name)}</h4>
               <p class="text-xs text-neutral-600">${escapeHtml(shop.tagline)}</p>
-              <span class="text-[11px] font-medium text-neutral-400">${escapeHtml(shop.area)}</span>
+              <span class="text-[11px] font-medium text-neutral-500">${escapeHtml(shop.area)}</span>
             </div>
-          `
-        )
+          `;
+        })
         .join("")
-    : `<p class="text-xs text-neutral-500 bg-white p-4 rounded-2xl border border-neutral-200/80">No places found within ${escapeHtml(currentRadius)} km for this filter.</p>`;
+    : `<p class="text-xs text-neutral-500 bg-white p-4 rounded-2xl border border-neutral-200/80">No places found within ${escapeHtml(currentRadius)} km for this category.</p>`;
 
   if (container) container.innerHTML = cardsHtml;
   if (preview) preview.innerHTML = cardsHtml;
@@ -1034,6 +1124,66 @@ async function submitShopListingInquiry(event) {
   );
 }
 
+function toggleReelModal(show) {
+  const modal = document.getElementById("reelComposerModal");
+  if (!modal) return;
+  modal.classList.toggle("hidden", !show);
+  if (!show) stopCameraRecord(false);
+}
+
+async function startCameraRecord() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment" },
+      audio: true
+    });
+    cameraStreamRef = stream;
+    recordedChunksRef = [];
+    recordedVideoBlobUrl = "";
+
+    const preview = document.getElementById("cameraPreviewVid");
+    if (preview) {
+      preview.srcObject = stream;
+      preview.classList.remove("hidden");
+    }
+
+    mediaRecorderRef = new MediaRecorder(stream);
+    mediaRecorderRef.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) recordedChunksRef.push(e.data);
+    };
+    mediaRecorderRef.onstop = () => {
+      const blob = new Blob(recordedChunksRef, { type: "video/webm" });
+      recordedVideoBlobUrl = URL.createObjectURL(blob);
+      const urlEl = document.getElementById("reelVideoUrl");
+      if (urlEl) urlEl.value = recordedVideoBlobUrl;
+    };
+    mediaRecorderRef.start();
+
+    document.getElementById("startCamBtn")?.classList.add("hidden");
+    document.getElementById("stopCamBtn")?.classList.remove("hidden");
+  } catch (err) {
+    alert("Camera access nahi mila: " + err.message);
+  }
+}
+
+function stopCameraRecord(finalizeClip = true) {
+  if (mediaRecorderRef && mediaRecorderRef.state !== "inactive") {
+    if (!finalizeClip) mediaRecorderRef.onstop = null;
+    mediaRecorderRef.stop();
+  }
+  if (cameraStreamRef) {
+    cameraStreamRef.getTracks().forEach((t) => t.stop());
+    cameraStreamRef = null;
+  }
+  const preview = document.getElementById("cameraPreviewVid");
+  if (preview) {
+    preview.srcObject = null;
+    preview.classList.add("hidden");
+  }
+  document.getElementById("startCamBtn")?.classList.remove("hidden");
+  document.getElementById("stopCamBtn")?.classList.add("hidden");
+}
+
 async function createReel(event) {
   if (event) event.preventDefault();
 
@@ -1050,6 +1200,7 @@ async function createReel(event) {
 
   let videoSrc =
     urlRaw ||
+    recordedVideoBlobUrl ||
     "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4";
   if (fileEl && fileEl.files && fileEl.files[0]) {
     videoSrc = URL.createObjectURL(fileEl.files[0]);
@@ -1070,7 +1221,11 @@ async function createReel(event) {
   try {
     localStorage.setItem(
       REELS_KEY,
-      JSON.stringify(userReelsList.filter((r) => !String(r.videoUrl).startsWith("blob:")))
+      JSON.stringify(
+        userReelsList.filter(
+          (r) => !String(r.videoUrl).startsWith("blob:") && !String(r.videoUrl).startsWith("http://localhost")
+        )
+      )
     );
   } catch (_) {}
 
@@ -1085,29 +1240,109 @@ async function createReel(event) {
   if (titleEl) titleEl.value = "";
   if (urlEl) urlEl.value = "";
   if (fileEl) fileEl.value = "";
+  recordedVideoBlobUrl = "";
 
-  if (typeof renderFeedOrReels === "function") {
-    renderFeedOrReels();
-  }
+  toggleReelModal(false);
+  renderFeedOrReels();
 }
 
-function toggleReelPlay(videoId, btnEl) {
+function toggleReelPlay(videoId) {
   const vid = document.getElementById(videoId);
   if (!vid) return;
   if (vid.paused) {
     vid.play().catch(() => {});
-    if (btnEl) btnEl.textContent = "Pause";
   } else {
     vid.pause();
-    if (btnEl) btnEl.textContent = "Play";
   }
+}
+
+function toggleReelMute(videoId, btnEl) {
+  const vid = document.getElementById(videoId);
+  if (!vid) return;
+  vid.muted = !vid.muted;
+  if (btnEl) btnEl.textContent = vid.muted ? "🔇" : "🔊";
+}
+
+function renderFeedOrReels() {
+  const container =
+    document.getElementById("reelsTabContainer") ||
+    document.getElementById("reelsFeedContainer");
+  if (!container) return;
+
+  const combined = [...(Array.isArray(userReelsList) ? userReelsList : []), ...SAMPLE_REELS];
+  const filtered = combined.filter((reel) => {
+    const withinRadius = Number(reel.distance_km ?? 2) <= Number(currentRadius || 10);
+    const catMatch =
+      currentCategory === "All" ||
+      String(reel.tag || "").toLowerCase().includes(String(currentCategory).toLowerCase()) ||
+      String(currentCategory).toLowerCase().includes(String(reel.tag || "").toLowerCase());
+    return withinRadius && catMatch;
+  });
+
+  if (!filtered.length) {
+    container.innerHTML = `<p class="text-xs text-neutral-500 bg-white p-4 rounded-2xl border border-neutral-200/80">No reels found within ${escapeHtml(currentRadius)} km for this filter.</p>`;
+    return;
+  }
+
+  container.innerHTML = filtered
+    .map((reel, idx) => {
+      const vidId = `reel-vid-${escapeHtml(reel.id || idx)}`;
+      return `
+        <div class="relative snap-start shrink-0 w-full h-[68vh] bg-black rounded-2xl overflow-hidden shadow-md">
+          <video
+            id="${vidId}"
+            src="${escapeHtml(reel.videoUrl)}"
+            class="w-full h-full object-cover"
+            playsinline
+            muted
+            loop
+            onclick="toggleReelPlay('${vidId}')"
+          ></video>
+
+          <div class="absolute top-3 left-3 right-3 flex items-center justify-between text-white">
+            <span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-sm">
+              ${escapeHtml(reel.tag || "Local")} • ${escapeHtml(reel.location || "Indore")}
+            </span>
+            <button
+              type="button"
+              onclick="toggleReelMute('${vidId}', this)"
+              class="w-8 h-8 rounded-full bg-black/55 text-xs flex items-center justify-center cursor-pointer"
+            >
+              🔇
+            </button>
+          </div>
+
+          <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-4 text-white">
+            <p class="text-xs font-black">${escapeHtml(reel.creator || "@indore_user")}</p>
+            <p class="text-xs text-neutral-100 mt-0.5">${escapeHtml(reel.title || "Local Reel")}</p>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  if (reelObserver) reelObserver.disconnect();
+  reelObserver = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        const vid = entry.target.querySelector("video");
+        if (!vid) return;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+          vid.play().catch(() => {});
+        } else {
+          vid.pause();
+        }
+      });
+    },
+    { root: container, threshold: [0.6] }
+  );
+
+  container.querySelectorAll(".snap-start").forEach((card) => reelObserver.observe(card));
 }
 
 function setFeedTab(tabName) {
   currentFeedTab = tabName;
-  if (typeof renderFeedOrReels === "function") {
-    renderFeedOrReels();
-  }
+  renderFeedOrReels();
 }
 
 function setNoticeFilter(filterName) {
@@ -1188,20 +1423,18 @@ async function createNotice(event) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  ["radiusSlider", "radiusRange", "radiusSelect"].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.value = String(currentRadius);
-      el.addEventListener("input", (e) => setRadius(e.target.value, false));
-      el.addEventListener("change", (e) => setRadius(e.target.value, true));
-    }
-  });
+  const slider = document.getElementById("radiusSlider");
+  if (slider) {
+    slider.value = String(currentRadius);
+    slider.addEventListener("input", (e) => setRadius(e.target.value, false));
+    slider.addEventListener("change", (e) => setRadius(e.target.value, true));
+  }
 
-  document.querySelectorAll("[data-category]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      setCategory(btn.getAttribute("data-category") || "All");
-    });
-  });
+  const catSelect = document.getElementById("categoryFilter");
+  if (catSelect) {
+    catSelect.value = currentCategory;
+    catSelect.addEventListener("change", (e) => setCategory(e.target.value));
+  }
 
   if (userSession) {
     enterMainApp();
