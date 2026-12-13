@@ -152,8 +152,8 @@
               <input
                 type="text"
                 id="reg-otp-input"
-                maxlength="6"
-                placeholder="Enter 6-digit OTP"
+                maxlength="8"
+                placeholder="Enter OTP code"
                 class="flex-1 px-3 py-2 border border-neutral-200 rounded-xl text-xs bg-white font-bold tracking-widest focus:outline-none focus:border-pink-500"
               />
               <button
@@ -359,57 +359,121 @@
         <div id="feedContainer" class="flex flex-col gap-3"></div>
       </section>
 
-      <!-- REELS SECTION (SHORT VIDEO REEL FEED + UPLOAD REEL) -->
-      <section id="section-reels" class="hidden flex-col gap-4">
-        <form id="createReelForm" onsubmit="createReel(event)" class="bg-white p-4 rounded-2xl border border-neutral-200/80 flex flex-col gap-2.5">
-          <h3 class="text-xs font-black uppercase tracking-wider text-neutral-500">Upload Short Video Reel</h3>
-          <input
-            type="text"
-            id="reelTitle"
-            placeholder="Reel caption (e.g., Rau cafe evening vibe)"
-            class="w-full px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50 text-xs font-medium focus:outline-none focus:border-pink-500"
-          />
-          <div class="grid grid-cols-2 gap-2">
-            <select
-              id="reelCategory"
-              class="px-2.5 py-2 rounded-xl border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-700"
-            >
-              <option value="Cafe">Cafes & Food</option>
-              <option value="Construction">Construction</option>
-              <option value="Sports">Sports & Football</option>
-              <option value="Market">Market & Errands</option>
-              <option value="Entertainment">Entertainment</option>
-              <option value="Stationery">Stationery</option>
-            </select>
-            <input
-              type="text"
-              id="reelArea"
-              value="Indore"
-              placeholder="Area in Indore"
-              class="px-2.5 py-2 rounded-xl border border-neutral-200 bg-neutral-50 text-xs font-medium"
-            />
-          </div>
-          <input
-            type="file"
-            id="reelVideoFile"
-            accept="video/*"
-            class="w-full text-[11px] text-neutral-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-neutral-100 file:text-neutral-800 hover:file:bg-neutral-200 cursor-pointer"
-          />
-          <input
-            type="url"
-            id="reelVideoUrl"
-            placeholder="Or paste direct .mp4 video URL"
-            class="w-full px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50 text-xs font-medium focus:outline-none focus:border-pink-500"
-          />
-          <button
-            type="submit"
-            class="w-full ig-gradient text-white py-2.5 rounded-xl text-xs font-bold hover:opacity-95 transition cursor-pointer"
-          >
-            Post Reel
-          </button>
-        </form>
+      <!-- IG-STYLE REELS SECTION -->
+      <section id="section-reels" class="hidden flex-col gap-3 relative">
+        <div
+          id="reelsTabContainer"
+          class="flex flex-col gap-4 max-h-[72vh] overflow-y-auto snap-y snap-mandatory no-scrollbar rounded-2xl"
+        ></div>
 
-        <div id="reelsTabContainer" class="flex flex-col gap-4"></div>
+        <!-- Floating '+' Button -->
+        <button
+          type="button"
+          id="floatingPlusReelBtn"
+          onclick="toggleReelModal(true)"
+          aria-label="Shoot or upload reel"
+          class="fixed bottom-6 right-6 z-40 w-14 h-14 rounded-full ig-gradient text-white text-3xl font-black shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition cursor-pointer"
+        >
+          +
+        </button>
+
+        <!-- Shoot / Upload Reel Popup Modal -->
+        <div
+          id="reelComposerModal"
+          class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+        >
+          <div class="w-full max-w-md bg-white rounded-2xl p-4 flex flex-col gap-3 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-neutral-100 pb-2">
+              <h3 class="text-xs font-black uppercase tracking-wider text-neutral-800">
+                Create Reel (Shoot / Upload)
+              </h3>
+              <button
+                type="button"
+                onclick="toggleReelModal(false)"
+                class="text-xs font-bold px-2.5 py-1 rounded-lg bg-neutral-100 hover:bg-neutral-200 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <!-- Live Camera Recorder -->
+            <div class="bg-neutral-900 rounded-xl overflow-hidden flex flex-col gap-2 p-2">
+              <video
+                id="cameraPreviewVid"
+                autoplay
+                muted
+                playsinline
+                class="w-full h-48 object-cover rounded-lg bg-black hidden"
+              ></video>
+              <div class="flex gap-2">
+                <button
+                  type="button"
+                  id="startCamBtn"
+                  onclick="startCameraRecord()"
+                  class="flex-1 py-1.5 rounded-lg bg-pink-600 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  Start Camera
+                </button>
+                <button
+                  type="button"
+                  id="stopCamBtn"
+                  onclick="stopCameraRecord(true)"
+                  class="hidden flex-1 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                >
+                  Stop & Use Clip
+                </button>
+              </div>
+            </div>
+
+            <form id="createReelForm" onsubmit="createReel(event)" class="flex flex-col gap-2.5">
+              <input
+                type="text"
+                id="reelTitle"
+                placeholder="Reel caption (e.g., Rau cafe evening vibe)"
+                class="w-full px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50 text-xs font-medium focus:outline-none focus:border-pink-500"
+              />
+              <div class="grid grid-cols-2 gap-2">
+                <select
+                  id="reelCategory"
+                  class="px-2.5 py-2 rounded-xl border border-neutral-200 bg-neutral-50 text-xs font-semibold text-neutral-700"
+                >
+                  <option value="Cafe">Cafes & Food</option>
+                  <option value="Construction">Construction</option>
+                  <option value="Sports">Sports & Football</option>
+                  <option value="Market">Market & Errands</option>
+                  <option value="Entertainment">Entertainment</option>
+                  <option value="Stationery">Stationery</option>
+                </select>
+                <input
+                  type="text"
+                  id="reelArea"
+                  value="Indore"
+                  placeholder="Area in Indore"
+                  class="px-2.5 py-2 rounded-xl border border-neutral-200 bg-neutral-50 text-xs font-medium"
+                />
+              </div>
+              <input
+                type="file"
+                id="reelVideoFile"
+                accept="video/*"
+                capture="environment"
+                class="w-full text-[11px] text-neutral-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-pink-50 file:text-pink-700 hover:file:bg-pink-100 cursor-pointer"
+              />
+              <input
+                type="url"
+                id="reelVideoUrl"
+                placeholder="Or paste direct .mp4 video URL"
+                class="w-full px-3 py-2 rounded-xl border border-neutral-200 bg-neutral-50 text-xs font-medium focus:outline-none focus:border-pink-500"
+              />
+              <button
+                type="submit"
+                class="w-full ig-gradient text-white py-2.5 rounded-xl text-xs font-bold hover:opacity-95 transition cursor-pointer"
+              >
+                Post Reel
+              </button>
+            </form>
+          </div>
+        </div>
       </section>
 
       <!-- SHOPS SECTION (LIVE MAP PLACES + ₹99/MONTH PRIORITY LISTING CONTACT) -->
@@ -524,7 +588,6 @@
 
       <!-- CHATS, CREATE GROUP & INVITE FRIENDS SECTION -->
       <section id="section-groups" class="hidden flex-col gap-4">
-        <!-- Create Group Form -->
         <form id="createGroupForm" onsubmit="createNewGroup(event)" class="bg-white p-4 rounded-2xl border border-neutral-200/80 flex flex-col gap-2.5">
           <h3 class="text-xs font-black uppercase tracking-wider text-neutral-500">Create a Group</h3>
           <div class="grid grid-cols-2 gap-2">
@@ -550,10 +613,8 @@
           </button>
         </form>
 
-        <!-- Groups List -->
         <div id="groupsListContainer" class="flex flex-col gap-2"></div>
 
-        <!-- Group / Direct Chat Box -->
         <div class="bg-white p-3.5 rounded-2xl border border-neutral-200/80 flex flex-col gap-3">
           <div class="flex items-center justify-between border-b border-neutral-100 pb-2">
             <span id="activeChatHeader" class="text-xs font-black text-neutral-900">Group Chat</span>
@@ -578,7 +639,6 @@
           </form>
         </div>
 
-        <!-- Invite Friends Box -->
         <div class="bg-white p-4 rounded-2xl border border-neutral-200/80 flex flex-col gap-2.5">
           <h3 class="text-xs font-black uppercase tracking-wider text-neutral-500">Invite Friends to AroundU</h3>
           <div class="flex gap-2">
@@ -654,12 +714,12 @@
           <div>
             <label class="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block mb-1.5">Interests</label>
             <div id="edit-interests" class="flex flex-wrap gap-1.5">
-              <button type="button" data-interest="Entertainment" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 cursor-pointer">Entertainment</button>
-              <button type="button" data-interest="Sports" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 cursor-pointer">Sports & Football</button>
-              <button type="button" data-interest="Market" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 cursor-pointer">Market & Errands</button>
-              <button type="button" data-interest="Cafe" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 cursor-pointer">Cafes & Food</button>
-              <button type="button" data-interest="Construction" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 cursor-pointer">Construction</button>
-              <button type="button" data-interest="Stationery" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 cursor-pointer">Stationery</button>
+              <button type="button" data-interest="Entertainment" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 hover:border-pink-400 transition cursor-pointer">Entertainment</button>
+              <button type="button" data-interest="Sports" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 hover:border-pink-400 transition cursor-pointer">Sports & Football</button>
+              <button type="button" data-interest="Market" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 hover:border-pink-400 transition cursor-pointer">Market & Errands</button>
+              <button type="button" data-interest="Cafe" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 hover:border-pink-400 transition cursor-pointer">Cafes & Food</button>
+              <button type="button" data-interest="Construction" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 hover:border-pink-400 transition cursor-pointer">Construction</button>
+              <button type="button" data-interest="Stationery" onclick="toggleInterest(this, 'edit')" class="interest-chip px-3 py-1 rounded-full text-[11px] font-semibold bg-neutral-100 text-neutral-600 border border-neutral-200 hover:border-pink-400 transition cursor-pointer">Stationery</button>
             </div>
           </div>
 
@@ -677,6 +737,3 @@
   <script src="app.js"></script>
 </body>
 </html>
-
-
-
