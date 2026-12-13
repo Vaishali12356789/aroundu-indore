@@ -220,6 +220,20 @@ function escapeHtml(text) {
     .replace(/'/g, "&#039;");
 }
 
+function enterMainApp() {
+  const authScreen = document.getElementById("auth-screen");
+  const dashboard = document.getElementById("app-dashboard");
+
+  if (authScreen) authScreen.classList.add("hidden");
+  if (dashboard) dashboard.classList.remove("hidden");
+
+  syncProfileUI();
+  switchTab("explore");
+  fetchLiveMapPlaces(currentRadius, currentCategory);
+  if (typeof renderNotices === "function") renderNotices();
+  if (typeof renderFeedOrReels === "function") renderFeedOrReels();
+}
+
 async function sendSignupOtp() {
   const email = String(document.getElementById("reg-email")?.value || "")
     .trim()
@@ -249,41 +263,48 @@ async function sendSignupOtp() {
       "text-[10px] font-black px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-700 border border-neutral-300";
   }
   if (statusEl) {
-    statusEl.textContent = `Sending 6-digit OTP to ${email}...`;
+    statusEl.textContent = `Sending OTP to ${email}...`;
   }
 
-  const { error } = await sb.auth.signInWithOtp({
-    email,
-    options: {
-      shouldCreateUser: true
-    }
-  });
+  try {
+    const { error } = await sb.auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: true,
+        emailRedirectTo: window.location.origin
+      }
+    });
 
-  if (error) {
+    if (error) {
+      if (badge) {
+        badge.textContent = "Error";
+        badge.className =
+          "text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-300";
+      }
+      if (statusEl) {
+        statusEl.textContent = `Could not send OTP: ${error.message}`;
+      }
+      alert(`OTP send failed: ${error.message}`);
+      return;
+    }
+
+    otpSentToEmail = email;
     if (badge) {
-      badge.textContent = "Error";
+      badge.textContent = "OTP Sent";
       badge.className =
-        "text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-300";
+        "text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300";
     }
     if (statusEl) {
-      statusEl.textContent = `Could not send OTP: ${error.message}`;
+      statusEl.textContent = `OTP sent to ${email}. Check Inbox or Spam folder.`;
     }
-    alert(`OTP send failed: ${error.message}`);
-    return;
-  }
-
-  otpSentToEmail = email;
-  if (badge) {
-    badge.textContent = "OTP Sent";
-    badge.className =
-      "text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300";
-  }
-  if (statusEl) {
-    statusEl.textContent = `OTP sent to ${email}. Check Inbox or Spam folder.`;
-  }
-  if (inputEl) {
-    inputEl.value = "";
-    inputEl.focus();
+    if (inputEl) {
+      inputEl.value = "";
+      inputEl.focus();
+    }
+  } catch (err) {
+    console.error("sendSignupOtp error:", err);
+    if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+    alert(`OTP send failed: ${err.message}`);
   }
 }
 
@@ -291,7 +312,9 @@ async function verifySignupOtp() {
   const email = String(document.getElementById("reg-email")?.value || "")
     .trim()
     .toLowerCase();
-  const token = String(document.getElementById("reg-otp-input")?.value || "").trim();
+  const token = String(document.getElementById("reg-otp-input")?.value || "")
+    .replace(/\s+/g, "")
+    .trim();
 
   if (!isValidEmail(email)) {
     alert("Please enter a valid email address.");
@@ -301,8 +324,8 @@ async function verifySignupOtp() {
     alert("Click 'Send OTP' for this email address first.");
     return;
   }
-  if (!/^\d{6}$/.test(token)) {
-    alert("Please enter the 6-digit OTP sent to your email.");
+  if (!/^\d{6,8}$/.test(token)) {
+    alert("Please enter the OTP code (6 to 8 digits) sent to your email.");
     return;
   }
 
@@ -329,7 +352,8 @@ async function verifySignupOtp() {
         "text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-300";
     }
     if (statusEl) {
-      statusEl.textContent = error?.message || "Invalid or expired OTP.";
+      statusEl.textContent =
+        error?.message || "Invalid or expired OTP. Send a fresh OTP and use the latest code.";
     }
     alert(error?.message || "Invalid or expired OTP. Please try again.");
     return;
@@ -634,9 +658,15 @@ async function handleLogin(event) {
     return;
   }
 
+  const cache = JSON.parse(localStorage.getItem(USERS_CACHE_KEY) || "[]").filter(
+    (u) => String(u.email || "").toLowerCase() !== String(matchedUser.email || "").toLowerCase()
+  );
+  cache.push(matchedUser);
+  localStorage.setItem(USERS_CACHE_KEY, JSON.stringify(cache));
+
   userSession = matchedUser;
   localStorage.setItem(SESSION_KEY, JSON.stringify(userSession));
-  if (typeof enterMainApp === "function") enterMainApp();
+  enterMainApp();
 }
 
 function toggleInterest(el, mode = "signup") {
@@ -744,6 +774,7 @@ async function completeOnboarding(event) {
       username: username,
       dob: dob,
       city: city,
+      password: password,
       otp_verified: true,
       interests: [...selectedSignupInterests],
       updated_at: new Date().toISOString()
@@ -757,8 +788,7 @@ async function completeOnboarding(event) {
 
     let savedRecord = {
       ...profileData,
-      id: userId,
-      password
+      id: userId
     };
 
     const sb = getSupabase();
@@ -790,7 +820,7 @@ async function completeOnboarding(event) {
     userSession = savedRecord;
     localStorage.setItem(SESSION_KEY, JSON.stringify(userSession));
 
-    if (typeof enterMainApp === "function") enterMainApp();
+    enterMainApp();
   } catch (err) {
     console.error("Account creation failed:", err);
     alert(err.message || "Unable to create your account. Please try again.");
@@ -1173,5 +1203,9 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  fetchLiveMapPlaces(currentRadius, currentCategory);
+  if (userSession) {
+    enterMainApp();
+  } else {
+    fetchLiveMapPlaces(currentRadius, currentCategory);
+  }
 });
